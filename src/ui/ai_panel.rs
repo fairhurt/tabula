@@ -352,11 +352,14 @@ impl AiPanel {
     fn render_message(&self, ix: usize, m: &Msg, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         if m.user {
-            return h_flex()
-                .justify_end()
+            // A column, not a row: a row would let a long question push
+            // the bubble out past the panel's left edge instead of wrapping.
+            return v_flex()
+                .w_full()
+                .items_end()
                 .child(
                     div()
-                        .max_w(super::rem(320.))
+                        .max_w(gpui_kit::relative(0.85))
                         .px_3()
                         .py_2()
                         .rounded(theme.radius_lg)

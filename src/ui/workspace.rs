@@ -30,7 +30,7 @@ use super::erd::{ErdEvent, ErdTab};
 use super::history::{HistoryEvent, HistoryView};
 use super::query::{QueryEvent, QueryTab};
 use super::structure::{StructureTab, kind_icon};
-use super::{CloseTab, NewQuery, Refresh, ToggleAi, ToggleHistory, ZoomIn, ZoomOut, ZoomReset, icon};
+use super::{CloseTab, Dismiss, NewQuery, Refresh, ToggleAi, ToggleHistory, ZoomIn, ZoomOut, ZoomReset, icon};
 use crate::agents::{Agent, McpStatus};
 use crate::db::{DbObject, ObjectKind, Session};
 use crate::history::History;
@@ -1025,6 +1025,21 @@ impl Workspace {
             )
     }
 
+    /// Escape: close the dialog on top, taking its safe way out.
+    fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match &self.modal {
+            None => return cx.propagate(),
+            // Escape is "Don't allow", the answer that changes nothing.
+            Some(Modal::Approve(_)) => self.decide(false, cx),
+            Some(_) => {
+                self.modal = None;
+                cx.notify();
+            }
+        }
+        // The dialog's fields are gone; keep the shortcuts working.
+        window.focus(&self.focus, cx);
+    }
+
     fn close_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix < self.tabs.len() {
             self.tabs.remove(ix);
@@ -1545,7 +1560,7 @@ impl Workspace {
                 }
                 m.separator()
                     .item(act("Edit…", "square-pen", Box::new(move |w, window, cx| w.open_connect(Some(ci), window, cx))))
-                    .item(act("Remove", "trash-2", Box::new(move |w, _, cx| w.delete_profile(ci, cx))))
+                    .item(act("Remove", "trash", Box::new(move |w, _, cx| w.delete_profile(ci, cx))))
             }
             Node::Object(..) => {
                 let q = qualified.unwrap_or_default();
@@ -1703,7 +1718,7 @@ impl Workspace {
                             .xsmall()
                             .ghost()
                             .icon(icon("refresh-cw"))
-                            .tooltip("Refresh (Ctrl+R)")
+                            .tooltip(format!("Refresh ({})", super::shortcut("r")))
                             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                     ),
             )
@@ -1775,6 +1790,7 @@ impl Workspace {
                             .xsmall()
                             .ghost()
                             .icon(icon("x"))
+                            .tooltip(format!("Close ({})", super::shortcut("w")))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.ask_to_close_tab(i, cx)
@@ -1792,7 +1808,7 @@ impl Workspace {
                     .ghost()
                     .mx_1()
                     .icon(icon("plus"))
-                    .tooltip("New query (Ctrl+T)")
+                    .tooltip(format!("New query ({})", super::shortcut("t")))
                     .on_click(cx.listener(|this, _, window, cx| this.new_query(window, cx))),
             )
     }
@@ -1831,11 +1847,11 @@ impl Workspace {
                     .gap_1()
                     .pt_2()
                     .child(tip("Double-click", "a table to browse its rows"))
-                    .child(tip("Ctrl+T", "new query tab"))
-                    .child(tip("Ctrl+Enter", "run the query"))
-                    .child(tip("Ctrl+H", "query history"))
-                    .child(tip("Ctrl+Shift+A", "Ask AI panel"))
-                    .child(tip("Ctrl+= / Ctrl+-", "larger or smaller text"))
+                    .child(tip(&super::shortcut("t"), "new query tab"))
+                    .child(tip(&super::shortcut("enter"), "run the query"))
+                    .child(tip(&super::shortcut("h"), "query history"))
+                    .child(tip(&super::shortcut("shift-a"), "Ask AI panel"))
+                    .child(tip(&format!("{} / {}", super::shortcut("="), super::shortcut("-")), "larger or smaller text"))
                     .child(tip("Right-click", "more actions")),
             )
             .child(
@@ -1898,6 +1914,7 @@ impl Workspace {
                             .xsmall()
                             .ghost()
                             .icon(icon("x"))
+                            .tooltip("Close (Esc)")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.modal = None;
                                 cx.notify();
@@ -2081,7 +2098,9 @@ impl Workspace {
             .text_xs()
             .text_color(theme.muted_foreground)
             .child(div().flex_1().overflow_hidden().text_ellipsis().whitespace_nowrap().child(self.status.clone()))
-            .child(format!("{connected} open"))
+            .when(connected > 0, |d| {
+                d.child(format!("{connected} database{} open", if connected == 1 { "" } else { "s" }))
+            })
             .children(self.update.as_ref().map(|release| {
                 Button::new("status-update")
                     .xsmall()
@@ -2100,9 +2119,9 @@ impl Workspace {
                 Button::new("status-history")
                     .xsmall()
                     .ghost()
-                    .icon(icon("history"))
+                    .icon(icon("rotate-ccw-clock"))
                     .label("History")
-                    .tooltip("Query history (Ctrl+H)")
+                    .tooltip(format!("Query history ({})", super::shortcut("h")))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx))),
             )
             .child(
@@ -2119,7 +2138,7 @@ impl Workspace {
                     .ghost()
                     .icon(icon("a-large-small"))
                     .label(format!("{:.0}px", self.settings.font_size()))
-                    .tooltip("Text size: Ctrl+= / Ctrl+- to change, click to reset")
+                    .tooltip(format!("Text size: {} / {} to change, click to reset", super::shortcut("="), super::shortcut("-")))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom(None, cx))),
             )
             .child(
@@ -2144,7 +2163,7 @@ impl Workspace {
                     .when(!self.show_ai, |b| b.ghost())
                     .icon(icon("sparkles"))
                     .label("Ask AI")
-                    .tooltip("Ctrl+Shift+A")
+                    .tooltip(format!("Ask AI panel ({})", super::shortcut("shift-a")))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.show_ai = !this.show_ai;
                         this.sync_ai_target(cx);
@@ -2264,6 +2283,7 @@ impl Render for Workspace {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.dismiss(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleHistory, window, cx| this.toggle_history(window, cx)))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(Some(1.), cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(Some(-1.), cx)))

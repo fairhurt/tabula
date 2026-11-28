@@ -43,12 +43,64 @@ gpui_kit::actions!(
         ToggleHistory,
         SaveChanges,
         EditCell,
+        Dismiss,
     ]
 );
 
 /// A Lucide icon by name, e.g. `icon("database")`.
 pub fn icon(name: &str) -> Icon {
     Icon::empty().path(SharedString::from(format!("icons/{name}.svg")))
+}
+
+/// A shortcut as this platform writes it: `shortcut("enter")` is
+/// "Ctrl+Enter" on Linux and Windows and "⌘⏎" on macOS. `keys` is what
+/// follows the platform modifier, in key-binding syntax ("shift-a", "=").
+pub fn shortcut(keys: &'static str) -> String {
+    let Ok(mut k) = gpui_kit::Keystroke::parse(keys) else {
+        return keys.to_string();
+    };
+    if cfg!(target_os = "macos") {
+        k.modifiers.platform = true;
+    } else {
+        k.modifiers.control = true;
+    }
+    gpui_kit::component::kbd::Kbd::format(&k)
+}
+
+/// `n` with thousands separators: 100000 is "100,000".
+pub fn thousands(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
+    if n < 0 {
+        out.push('-');
+    }
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// An error from the database, shown in place of what failed to load: one
+/// look for it everywhere, monospaced so SQL in it lines up, wrapping so a
+/// long message stays readable.
+pub fn error_panel(text: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
+    use gpui_kit::component::ActiveTheme as _;
+    use gpui_kit::{ParentElement as _, Styled as _};
+    let theme = cx.theme();
+    gpui_kit::div()
+        .p_3()
+        .rounded(theme.radius)
+        .border_1()
+        .border_color(theme.danger.opacity(0.5))
+        .bg(theme.danger.opacity(0.08))
+        .text_color(theme.danger)
+        .font_family(theme.mono_font_family.clone())
+        .text_size(rem(12.))
+        .whitespace_normal()
+        .child(text.into())
 }
 
 pub fn c(hex: u32) -> Hsla {
@@ -167,6 +219,9 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("0"), ZoomReset, Some("Workspace")),
         KeyBinding::new(key!("s"), SaveChanges, Some("DataTab")),
         KeyBinding::new("f2", EditCell, Some("DataTab")),
+        // Closes the topmost dialog or viewer. Text fields hand Escape on
+        // when they have nothing of their own to dismiss.
+        KeyBinding::new("escape", Dismiss, Some("Workspace")),
     ]);
 }
 
@@ -263,4 +318,30 @@ pub fn screenshots(dir: PathBuf, url: Option<String>, connect: Option<String>) -
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shortcut, thousands};
+
+    #[test]
+    fn counts_get_thousands_separators() {
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1000), "1,000");
+        assert_eq!(thousands(100000), "100,000");
+        assert_eq!(thousands(-1234567), "-1,234,567");
+    }
+
+    #[test]
+    fn shortcuts_are_written_the_platform_way() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(shortcut("enter"), "⌘⏎");
+            assert_eq!(shortcut("shift-a"), "⇧⌘A");
+        } else {
+            assert_eq!(shortcut("enter"), "Ctrl+Enter");
+            assert_eq!(shortcut("shift-a"), "Ctrl+Shift+A");
+            assert_eq!(shortcut("="), "Ctrl+=");
+        }
+    }
 }

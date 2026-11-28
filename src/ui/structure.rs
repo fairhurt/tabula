@@ -156,7 +156,7 @@ impl Render for StructureTab {
         let muted = Some(theme.muted_foreground);
         let mut body = v_flex().id("structure").size_full().p_4().overflow_y_scroll();
         if let Some(e) = &self.error {
-            return body.child(div().text_color(theme.danger).child(e.clone()));
+            return body.child(super::error_panel(e.clone(), cx));
         }
         let o = &self.object;
         body = body.child(
@@ -177,12 +177,12 @@ impl Render for StructureTab {
                         .rounded(theme.radius)
                         .bg(theme.muted)
                         .text_color(theme.muted_foreground)
-                        .child(format!("{:?}", o.kind).to_lowercase()),
+                        .child(kind_name(o.kind)),
                 ),
         );
         if let Some(info) = &self.info {
             let facts = [
-                info.rows_estimate.map(|n| format!("~{n} rows")),
+                info.rows_estimate.map(|n| format!("~{} rows", super::thousands(n))),
                 info.total_size.clone(),
                 Some(format!("{} columns", info.columns.len())),
             ];
@@ -278,6 +278,18 @@ impl Render for StructureTab {
                 .rounded(theme.radius)
                 .child(Editor::new(&self.ddl).h_full().bordered(false).readonly(true)),
         )
+    }
+}
+
+/// The kind of object, as the badge beside its name says it.
+fn kind_name(kind: ObjectKind) -> &'static str {
+    match kind {
+        ObjectKind::Table => "table",
+        ObjectKind::View => "view",
+        ObjectKind::MaterializedView => "materialized view",
+        ObjectKind::ForeignTable => "foreign table",
+        ObjectKind::Function => "function",
+        ObjectKind::Sequence => "sequence",
     }
 }
 

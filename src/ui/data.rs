@@ -21,7 +21,7 @@ use gpui_kit::{
 
 use super::grid::{self, GridRequest, ResultGrid};
 use super::query::QueryEvent;
-use super::{CopySelection, EditCell, SaveChanges, icon};
+use super::{CopySelection, Dismiss, EditCell, SaveChanges, icon};
 use crate::db::{self, DbObject, EditTarget, ObjectKind, Session};
 use crate::profiles::Engine;
 use crate::rt;
@@ -81,6 +81,8 @@ impl DataTab {
         let filter = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language("sql")
+                // One line: a gutter numbering it would only take room.
+                .line_number(false)
                 .soft_wrap(false)
                 // Enter applies the filter instead of adding a line.
                 .submit_on_enter(true)
@@ -513,7 +515,7 @@ impl DataTab {
                             .primary()
                             .icon(icon("save"))
                             .label("Save")
-                            .tooltip("Apply the changes (Ctrl+S)")
+                            .tooltip(format!("Apply the changes ({})", super::shortcut("s")))
                             .loading(self.saving)
                             .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                     ),
@@ -529,23 +531,12 @@ impl Render for DataTab {
         let estimate = self
             .object
             .rows_estimate
-            .map(|n| format!(" of ~{n}"))
+            .map(|n| format!(" of ~{}", super::thousands(n)))
             .unwrap_or_default();
         let pending = self.pending(cx);
         let editable = matches!(self.editing, Editing::On(_));
         let body = match &self.error {
-            Some(e) => div()
-                .p_3()
-                .m_3()
-                .rounded(theme.radius)
-                .border_1()
-                .border_color(theme.danger.opacity(0.5))
-                .bg(theme.danger.opacity(0.08))
-                .text_color(theme.danger)
-                .font_family(theme.mono_font_family.clone())
-                .text_size(super::rem(12.))
-                .child(e.clone())
-                .into_any_element(),
+            Some(e) => super::error_panel(e.clone(), cx).m_3().into_any_element(),
             None => div()
                 .size_full()
                 .key_context("ResultGrid")
@@ -573,6 +564,13 @@ impl Render for DataTab {
             .size_full()
             .key_context("DataTab")
             .on_action(cx.listener(|this, _: &SaveChanges, _, cx| this.save(cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                if this.viewing.take().is_some() {
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|this, _: &EditCell, window, cx| {
                 if let Some((r, c)) = this.table.read(cx).selected_cell() {
                     this.start_edit(r, c, window, cx);
@@ -643,7 +641,7 @@ impl Render for DataTab {
                                 Button::new("delete-row")
                                     .small()
                                     .ghost()
-                                    .icon(icon("trash-2"))
+                                    .icon(icon("trash"))
                                     .tooltip("Delete the selected row (again to keep it)")
                                     .on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))),
                             )
@@ -663,7 +661,12 @@ impl Render for DataTab {
                     .child(if self.rows_on_page == 0 {
                         "No rows".to_string()
                     } else {
-                        format!("Rows {first}–{last}{estimate} · {:.0} ms", self.elapsed_ms)
+                        format!(
+                            "Rows {}–{}{estimate} · {:.0} ms",
+                            super::thousands(first as i64),
+                            super::thousands(last as i64),
+                            self.elapsed_ms
+                        )
                     })
                     .children(self.sort.as_ref().map(|(c, asc)| {
                         format!("· sorted by {c} {}", if *asc { "↑" } else { "↓" })
@@ -679,6 +682,7 @@ impl Render for DataTab {
                             .xsmall()
                             .ghost()
                             .icon(icon("chevron-left"))
+                            .tooltip("Previous page")
                             .disabled(self.page == 0 || self.loading)
                             .on_click(cx.listener(|this, _, _, cx| this.go(-1, cx))),
                     )
@@ -688,6 +692,7 @@ impl Render for DataTab {
                             .xsmall()
                             .ghost()
                             .icon(icon("chevron-right"))
+                            .tooltip("Next page")
                             .disabled(self.rows_on_page < PAGE || self.loading)
                             .on_click(cx.listener(|this, _, _, cx| this.go(1, cx))),
                     ),

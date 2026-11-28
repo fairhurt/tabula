@@ -4,11 +4,10 @@
 
 use gpui_kit::component::{
     StyledExt as _,
-    ActiveTheme as _, Disableable as _, Sizable as _,
+    ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    spinner::Spinner,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -366,10 +365,21 @@ impl Render for ConnectForm {
                 )
                 .child(Self::field("Database", &self.database))
                 .child(
-                    h_flex()
-                        .gap_2()
-                        .child(div().w(super::rem(70.)).text_xs().font_medium().child("SSL"))
-                        .children(ssl_buttons),
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(div().w(super::rem(70.)).text_xs().font_medium().child("SSL"))
+                                .children(ssl_buttons),
+                        )
+                        .child(
+                            div()
+                                .pl(super::rem(78.))
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(self.ssl.hint()),
+                        ),
                 )
             })
             .when(!server, |form| {
@@ -388,13 +398,6 @@ impl Render for ConnectForm {
                         ),
                 )
             })
-            .child(
-                div()
-                    .pl(super::rem(78.))
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(self.ssl.hint()),
-            )
             .child(
                 v_flex()
                     .gap_1()
@@ -442,10 +445,10 @@ impl Render for ConnectForm {
                             .small()
                             .outline()
                             .label("Test")
-                            .disabled(self.testing)
+                            .tooltip("Try to connect with these settings")
+                            .loading(self.testing)
                             .on_click(cx.listener(|this, _, _, cx| this.test(cx))),
                     )
-                    .when(self.testing, |d| d.child(Spinner::new().small()))
                     .child(div().flex_1())
                     .child(
                         Button::new("cancel")
