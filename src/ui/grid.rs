@@ -329,7 +329,7 @@ fn cell_menu(
     }
     menu.item(item(
         if deleted { "Keep row" } else { "Delete row" },
-        if deleted { "undo-2" } else { "trash-2" },
+        if deleted { "undo-2" } else { "trash" },
         |r, _| Some(GridRequest::ToggleDelete(r)),
     ))
 }
@@ -406,7 +406,7 @@ pub fn value_viewer(
         .flex()
         .items_center()
         .justify_center()
-        .bg(gpui_kit::black().opacity(0.35))
+        .bg(gpui_kit::black().opacity(0.45))
         .occlude()
         .child(
             v_flex()
@@ -444,7 +444,14 @@ pub fn value_viewer(
                                 .label("Copy")
                                 .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))),
                         )
-                        .child(Button::new("value-close").xsmall().ghost().icon(icon("x")).on_click(close)),
+                        .child(
+                            Button::new("value-close")
+                                .xsmall()
+                                .ghost()
+                                .icon(icon("x"))
+                                .tooltip("Close (Esc)")
+                                .on_click(close),
+                        ),
                 )
                 .child(
                     div()
@@ -593,7 +600,9 @@ impl TableDelegate for ResultGrid {
             .when(numeric, |d| d.text_right())
             .when(state == RowState::Deleted, |d| d.line_through().text_color(theme.muted_foreground))
             .when(edited && state != RowState::Deleted, |d| {
-                d.px_1().rounded_sm().bg(theme.warning.opacity(0.28))
+                // The highlight reaches past the text instead of pushing
+                // it in, so an edited value stays in line with its column.
+                d.px_1().mx(-super::rem(4.)).rounded_sm().bg(theme.warning.opacity(0.28))
             });
         match self.value(row_ix, col_ix) {
             // A new row's untouched cells take the column default.

@@ -20,7 +20,7 @@ use gpui_kit::{
 };
 
 use super::grid::{self, ResultGrid};
-use super::{AskAiInEditor, CopySelection, RunQuery, ToggleHistory, icon};
+use super::{AskAiInEditor, CopySelection, Dismiss, RunQuery, ToggleHistory, icon};
 use crate::db::{Canceller, ResultSet, Session};
 use crate::rt;
 
@@ -331,7 +331,7 @@ impl QueryTab {
                     .primary()
                     .icon(icon("play"))
                     .label("Run")
-                    .tooltip("Run the selection, or everything (Ctrl+Enter)")
+                    .tooltip(format!("Run the selection, or everything ({})", super::shortcut("enter")))
                     .disabled(self.running)
                     .on_click(cx.listener(|this, _, _, cx| this.run(cx))),
             )
@@ -388,9 +388,9 @@ impl QueryTab {
                 Button::new("history")
                     .small()
                     .ghost()
-                    .icon(icon("history"))
+                    .icon(icon("rotate-ccw-clock"))
                     .label("History")
-                    .tooltip("Queries you ran before (Ctrl+H)")
+                    .tooltip(format!("Queries you ran before ({})", super::shortcut("h")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleHistory), cx)),
             )
             .child(
@@ -430,19 +430,7 @@ impl QueryTab {
                 .size_full()
                 .p_3()
                 .overflow_y_scroll()
-                .child(
-                    div()
-                        .p_3()
-                        .rounded(theme.radius)
-                        .border_1()
-                        .border_color(theme.danger.opacity(0.5))
-                        .bg(theme.danger.opacity(0.08))
-                        .text_color(theme.danger)
-                        .font_family(theme.mono_font_family.clone())
-                        .text_size(super::rem(12.))
-                        .whitespace_normal()
-                        .child(e.clone()),
-                )
+                .child(super::error_panel(e.clone(), cx))
                 .into_any_element()
         } else if self.running {
             h_flex()
@@ -467,8 +455,8 @@ impl QueryTab {
                 .items_center()
                 .gap_1()
                 .text_color(theme.muted_foreground)
-                .child("Write SQL above and press Ctrl+Enter")
-                .child(div().text_xs().child("Ctrl+K asks AI to write it for you"))
+                .child(format!("Write SQL above and press {}", super::shortcut("enter")))
+                .child(div().text_xs().child(format!("{} asks AI to write it for you", super::shortcut("k"))))
                 .into_any_element()
         } else {
             div()
@@ -590,6 +578,13 @@ impl Render for QueryTab {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &RunQuery, _, cx| this.run(cx)))
             .on_action(cx.listener(|_, _: &AskAiInEditor, _, cx| cx.emit(QueryEvent::FocusAi)))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                if this.viewing.take().is_some() {
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }))
             .child(self.render_toolbar(cx))
             .child(
                 v_resizable(SharedString::from(format!("query-split-{}", cx.entity_id())))

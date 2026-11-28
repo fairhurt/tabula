@@ -207,7 +207,7 @@ impl Render for HistoryView {
                     .pt_3()
                     .pb_2()
                     .gap_2()
-                    .child(icon("history").text_color(theme.primary))
+                    .child(icon("rotate-ccw-clock").text_color(theme.primary))
                     .child(div().text_lg().font_semibold().child("Query history"))
                     .child(
                         div()
@@ -224,7 +224,7 @@ impl Render for HistoryView {
                         Button::new("history-clear")
                             .xsmall()
                             .ghost()
-                            .icon(icon("trash-2"))
+                            .icon(icon("trash"))
                             .label("Clear")
                             .disabled(self.entries.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -302,7 +302,7 @@ impl Render for HistoryView {
                             .flex_1()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child("↑↓ to move · Enter inserts · Ctrl+Enter runs"),
+                            .child(format!("↑↓ to move · Enter inserts · {} runs", super::shortcut("enter"))),
                     )
                     .child(
                         Button::new("history-run")
